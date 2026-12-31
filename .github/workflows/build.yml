@@ -34,12 +34,20 @@ jobs:
       - name: Build
         env:
           UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
-        run: gradle --no-daemon :app:bundleRelease :app:assembleRelease
+        run: gradle --no-daemon :app:bundleStoreRelease :app:assembleStoreRelease :app:assemblePersonalRelease
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload the Google Play edition
+        uses: actions/upload-artifact@v4
         with:
-          name: Mobile3DView
+          name: Mobile3DView-store
           path: |
-            app/build/outputs/bundle/release/*.aab
-            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/storeRelease/*.aab
+            app/build/outputs/apk/store/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload the personal edition (no trial, not for Google Play)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mobile3DView-personal
+          path: app/build/outputs/apk/personal/release/*.apk
           if-no-files-found: error

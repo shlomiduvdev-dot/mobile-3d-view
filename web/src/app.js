@@ -40,7 +40,17 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.12;
 controls.zoomToCursor = true;
 
-let model = null, boxHelper = null, grid = null, bbox = null, mass = null;
+// model is the plate: a group whose children are the opened files ("parts"), each in a wrapper group
+let model = null, boxHelper = null, grid = null, bbox = null, mass = null, plateVer = 0, nextColor = 0;
+const PART_COLORS = [0xf2a33a, 0xa78bfa, 0xd6d3d1, 0x14b8a6];
+const parts = () => (model ? model.children : []);
+const isMulti = () => parts().length > 1;
+const plateName = () => parts().map((p) => p.userData.name).join(' + ');
+function partOf(obj) {
+  let o = obj;
+  while (o && o.parent !== model) o = o.parent;
+  return o;
+}
 
 // ---- viewport backdrop: dark by default, light for dark models (or when the user switches) ----
 const BACKDROP = {
@@ -95,7 +105,11 @@ new ResizeObserver(resize).observe(stage);
 resize();
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
-const defaultMat = () => new THREE.MeshStandardMaterial({ color: 0xf2a33a, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide });
+const defaultMat = () => {
+  const m = new THREE.MeshStandardMaterial({ color: 0xf2a33a, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide });
+  m.userData.isDefault = true;
+  return m;
+};
 
 function dispose(obj) {
   obj.traverse((o) => {
@@ -133,18 +147,103 @@ const VIEWS = { iso: [1, -1, 0.8], top: [0, -0.0001, 1], front: [0, -1, 0], side
 
 const fmt = (v) => (v >= 100 ? v.toFixed(1) : v.toFixed(2));
 
+function wrapPart(obj, name) {
+  const part = new THREE.Group();
+  part.userData = { name, isPart: true };
+  part.add(obj);
+  // files without colour information get a different colour each, so the parts are easy to tell apart
+  const c = PART_COLORS[nextColor++ % PART_COLORS.length];
+  part.traverse((o) => { if (o.isMesh) [].concat(o.material).forEach((m) => { if (m.userData.isDefault) m.color.setHex(c); }); });
+  return part;
+}
+
+// lay the parts out in rows on the bed, each resting on it, wrapping at the bed width
+function arrange() {
+  const list = parts();
+  if (list.length < 2) return;
+  const W = bedSize(), boxes = [];
+  for (const p of list) {
+    p.position.set(0, 0, 0);
+    p.updateMatrixWorld(true);
+    boxes.push(new THREE.Box3().setFromObject(p, true));
+  }
+  const sizes = boxes.map((b) => b.getSize(new THREE.Vector3()));
+  const gap = Math.max(5, Math.min(20, Math.max(...sizes.map((v) => Math.max(v.x, v.y))) * 0.05));
+  let x = 0, y = 0, row = 0, maxX = 0;
+  boxes.forEach((b, i) => {
+    const sz = sizes[i];
+    if (x > 0 && x + sz.x > W) { x = 0; y += row + gap; row = 0; }
+    list[i].position.set(x - b.min.x, y - b.min.y, -b.min.z);
+    maxX = Math.max(maxX, x + sz.x);
+    x += sz.x + gap;
+    row = Math.max(row, sz.y);
+  });
+  const shift = new THREE.Vector3(-maxX / 2, -(y + row) / 2, 0);
+  list.forEach((p) => p.position.add(shift));
+  model.updateMatrixWorld(true);
+}
+
+function updateTitle() {
+  const el = $('fname'), multi = isMulti();
+  el.textContent = multi ? T.partsTitle(parts().length) : (parts()[0] ? parts()[0].userData.name : '');
+  el.classList.toggle('multi', multi);
+  el.style.direction = multi && lang === 'he' ? 'rtl' : '';
+  if (multi) { el.setAttribute('role', 'button'); el.tabIndex = 0; } else { el.removeAttribute('role'); el.removeAttribute('tabindex'); }
+}
+
 function show(obj, name) {
   clearModel();
-  model = obj;
+  nextColor = 0;
+  model = new THREE.Group();
   scene.add(model);
+  model.add(wrapPart(obj, name));
   model.updateMatrixWorld(true);
   if (new THREE.Box3().setFromObject(model).isEmpty()) { clearModel(); throw new Error(T.noGeom); }
   lightBg = modelIsDark();
-  baseQuat = model.quaternion.clone();
-  basePos = model.position.clone();
-  $('fname').textContent = name;
+  updateTitle();
   document.body.classList.add('loaded');
   refresh();
+}
+
+// put another file on the same bed, next to what is already there
+function addPart(obj, name) {
+  const part = wrapPart(obj, name);
+  model.add(part);
+  model.updateMatrixWorld(true);
+  if (new THREE.Box3().setFromObject(part).isEmpty()) { model.remove(part); dispose(part); throw new Error(T.noGeom); }
+  arrange();
+  updateTitle();
+  refresh();
+}
+
+function removePart(part) {
+  if (!isMulti()) return;
+  model.remove(part);
+  dispose(part);
+  arrange();
+  updateTitle();
+  refresh();
+}
+
+function openParts() {
+  if (!isMulti()) return;
+  const ul = $('partslist');
+  ul.innerHTML = '';
+  parts().forEach((p) => {
+    const sz = new THREE.Box3().setFromObject(p, true).getSize(new THREE.Vector3());
+    const li = document.createElement('li');
+    const info = document.createElement('div');
+    info.className = 'ropen';
+    const nm = document.createElement('b'); nm.textContent = p.userData.name;
+    const meta = document.createElement('span'); meta.textContent = fmt(sz.x) + ' × ' + fmt(sz.y) + ' × ' + fmt(sz.z) + ' ' + T.mm;
+    info.append(nm, meta);
+    const del = document.createElement('button');
+    del.className = 'rdel'; del.textContent = '×'; del.setAttribute('aria-label', T.partRemove + ' ' + p.userData.name);
+    del.addEventListener('click', () => { removePart(p); if (isMulti()) openParts(); else $('parts').hidden = true; });
+    li.append(info, del);
+    ul.append(li);
+  });
+  $('parts').hidden = false;
 }
 
 // recompute everything that depends on how the model sits on the bed
@@ -181,9 +280,9 @@ function refresh() {
   setView(VIEWS.iso);
   mass = null;
   renderWeight();
-  const current = model, q = model.quaternion.clone();
+  const ver = ++plateVer;
   setTimeout(() => {
-    if (model !== current || !model.quaternion.equals(q)) return;
+    if (ver !== plateVer || !model) return;
     try { mass = massProps(model, bbox); } catch (e) { console.error(e); mass = { volume: 0, area: 0, supportVol: 0 }; }
     renderWeight();
   }, 60);
@@ -289,7 +388,7 @@ function drawOverhang() {
 }
 
 // ---- lay the model on a tapped face ----
-let laying = false, baseQuat = null, basePos = null, laid = false, layNote = '';
+let laying = false, laid = false, layNote = '';
 function renderLay() {
   $('lay').hidden = !laying;
   $('layToggle').setAttribute('aria-pressed', laying);
@@ -301,47 +400,57 @@ function layOnFace(clientX, clientY) {
   const hit = pick(clientX, clientY);
   mode = saved;
   if (!hit) return;
+  const part = partOf(hit.object);
+  if (!part) return;
   const q = new THREE.Quaternion().setFromUnitVectors(hit.normal, new THREE.Vector3(0, 0, -1));
-  model.quaternion.premultiply(q);
-  model.position.applyQuaternion(q);
+  part.quaternion.premultiply(q);
+  if (isMulti()) arrange(); else part.position.applyQuaternion(q);
   laid = true; layNote = '';
   refresh();
   renderLay();
 }
 
-// try the six axis directions and the largest flat faces, keep the one needing the least support
+// for each part, try the six axis directions and its largest flat faces, keep the one needing the least support
 async function autoOrient() {
   if (!model) return;
   layNote = T.autoWorking; renderLay();
   await new Promise((r) => setTimeout(r, 40));
-  const current = model;
-  let tris = 0;
-  model.traverse((o) => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
-  const dirs = candidateDirections(model, tris > 400000 ? 3 : 8);
-  const q0 = model.quaternion.clone(), p0 = model.position.clone(), down = new THREE.Vector3(0, 0, -1);
-  let best = null, tol = 0;
-  for (const d of dirs) {
-    const q = new THREE.Quaternion().setFromUnitVectors(d, down);
-    model.quaternion.copy(q0).premultiply(q);
-    model.position.copy(p0).applyQuaternion(q);
-    model.updateMatrixWorld(true);
-    const m = massProps(model, new THREE.Box3().setFromObject(model, true));
-    if (!best) tol = Math.max(m.volume * 0.01, 20);
-    const cand = { q, support: m.supportVol, height: m.height, first: !best };
-    if (!best || cand.support < best.support - tol || (Math.abs(cand.support - best.support) <= tol && cand.height < best.height - 0.01)) best = cand;
+  const current = model, down = new THREE.Vector3(0, 0, -1);
+  let changed = false;
+  for (const part of parts().slice()) {
+    let tris = 0;
+    part.traverse((o) => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+    part.updateMatrixWorld(true);
+    const dirs = candidateDirections(part, tris > 400000 ? 3 : 8);
+    const q0 = part.quaternion.clone(), p0 = part.position.clone();
+    let best = null, tol = 0;
+    for (const d of dirs) {
+      const q = new THREE.Quaternion().setFromUnitVectors(d, down);
+      part.quaternion.copy(q0).premultiply(q);
+      part.position.copy(p0).applyQuaternion(q);
+      part.updateMatrixWorld(true);
+      const m = massProps(part, new THREE.Box3().setFromObject(part, true));
+      if (!best) tol = Math.max(m.volume * 0.01, 20);
+      const cand = { q, support: m.supportVol, height: m.height, first: !best };
+      if (!best || cand.support < best.support - tol || (Math.abs(cand.support - best.support) <= tol && cand.height < best.height - 0.01)) best = cand;
+    }
+    if (model !== current) return;
+    part.quaternion.copy(q0).premultiply(best.q);
+    part.position.copy(p0).applyQuaternion(best.q);
+    if (!best.first) changed = true;
+    await new Promise((r) => setTimeout(r, 0));
   }
   if (model !== current) return;
-  model.quaternion.copy(q0).premultiply(best.q);
-  model.position.copy(p0).applyQuaternion(best.q);
-  if (!best.first) laid = true;
-  layNote = best.first ? T.autoSame : T.autoDone;
+  if (changed) laid = true;
+  arrange();
+  layNote = changed ? T.autoDone : T.autoSame;
   refresh();
   renderLay();
 }
 function resetLay() {
   if (!model || !laid) return;
-  model.quaternion.copy(baseQuat);
-  model.position.copy(basePos);
+  parts().forEach((p) => { p.quaternion.identity(); p.position.set(0, 0, 0); });
+  arrange();
   laid = false; layNote = '';
   refresh();
   renderLay();
@@ -378,7 +487,7 @@ function parseSTL(buf) {
   const g = new STLLoader().parse(buf);
   g.computeVertexNormals();
   const m = defaultMat();
-  if (g.hasColors) m.vertexColors = true;
+  if (g.hasColors) { m.vertexColors = true; m.userData.isDefault = false; }
   return new THREE.Mesh(g, m);
 }
 
@@ -422,6 +531,7 @@ function applySlicerColors(buf, group) {
       o.material = defaultMat();
       o.material.flatShading = true;
       o.material.color.set(hex.slice(0, 7));
+      o.material.userData.isDefault = false;
     });
     return true;
   };
@@ -483,7 +593,7 @@ async function parseSTEP(buf) {
     if (m.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from(m.index.array), 1));
     if (!m.attributes.normal) g.computeVertexNormals();
     const mat = defaultMat();
-    if (m.color) mat.color.setRGB(m.color[0], m.color[1], m.color[2]);
+    if (m.color) { mat.color.setRGB(m.color[0], m.color[1], m.color[2]); mat.userData.isDefault = false; }
     group.add(new THREE.Mesh(g, mat));
   }
   return group;
@@ -641,7 +751,7 @@ function pick(clientX, clientY) {
   if (mode === 'face' || mode === 'angle') {
     const normal = vb.clone().sub(va).cross(vc.clone().sub(va)).normalize();
     if (normal.lengthSq() === 0) return null;
-    return { point: hit.point.clone(), normal, tris: coplanarTris(hit.object, hit.point, normal) };
+    return { point: hit.point.clone(), normal, object: hit.object, tris: coplanarTris(hit.object, hit.point, normal) };
   }
   let best = hit.point.clone(), bestD = SNAP_PX;
   for (const v of [va, vb, vc]) {
@@ -701,22 +811,22 @@ function sniff(buf, name) {
   throw new Error(T.unsupported(ext));
 }
 
-async function openBuffer(buf, name) {
+async function openBuffer(buf, name, add) {
   const kind = sniff(buf, name);
   let obj;
   if (kind === 'stl') obj = parseSTL(buf);
   else if (kind === '3mf') obj = parse3MF(buf);
   else obj = await parseSTEP(buf);
-  show(obj, name);
+  if (add && model) addPart(obj, name); else show(obj, name);
   status('');
 }
 
-async function run(name, getBuf) {
+async function run(name, getBuf, add) {
   if (isLocked()) { status(T.lockedOpen, true); return; }
   status(T.opening(name));
   try {
     const buf = await getBuf();
-    await openBuffer(buf, name);
+    await openBuffer(buf, name, add);
     saveRecent(name, buf).then(renderRecentButton);
   } catch (e) { console.error(e); status(e.message || T.openErr, true); }
 }
@@ -740,14 +850,19 @@ async function openRecentList() {
     const meta = document.createElement('span');
     meta.textContent = fmtSize(f.size) + ' · ' + new Date(f.time).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB');
     open.append(nm, meta);
-    open.addEventListener('click', () => {
-      $('recent').hidden = true;
-      run(f.name, async () => { const b = await loadRecent(f.name); if (!b) throw new Error(T.recentGone); return b; });
-    });
+    const load = async () => { const b = await loadRecent(f.name); if (!b) throw new Error(T.recentGone); return b; };
+    open.addEventListener('click', () => { $('recent').hidden = true; run(f.name, load); });
     const del = document.createElement('button');
     del.className = 'rdel'; del.textContent = '×'; del.setAttribute('aria-label', T.recentRemove + ' ' + f.name);
     del.addEventListener('click', async () => { await removeRecent(f.name); openRecentList(); renderRecentButton(); });
-    li.append(open, del);
+    li.append(open);
+    if (model) {
+      const add = document.createElement('button');
+      add.className = 'radd'; add.textContent = '+'; add.setAttribute('aria-label', T.recentAdd + ': ' + f.name);
+      add.addEventListener('click', () => { $('recent').hidden = true; run(f.name, load, true); });
+      li.append(add);
+    }
+    li.append(del);
     ul.append(li);
   }
   $('recent').hidden = false;
@@ -764,7 +879,7 @@ function shareImage() {
     lines.push(T.shareTime($('wtime').textContent + ' ' + $('wtimeu').textContent));
   }
   if (measuring && picks.length && $('mtext').textContent) lines.push(T.measure + ': ' + $('mtext').textContent.replace(/\s+/g, ' ').replace(/°/g, '°\u200e').trim());
-  const name = $('fname').textContent;
+  const name = plateName();
   const url = composeShare(renderer.domElement, { title: name, lines, brand: 'Mobile 3D View', rtl: lang === 'he' });
   const host = window.AndroidHost;
   if (host && host.shareImage) {
@@ -774,7 +889,7 @@ function shareImage() {
   $('shareview').hidden = false;
 }
 
-function openFile(file) { if (file) return run(file.name, () => file.arrayBuffer()); }
+function openFile(file, add) { if (file) return run(file.name, () => file.arrayBuffer(), add); }
 
 function openPending() {
   const host = window.AndroidHost;
@@ -788,7 +903,7 @@ function openPending() {
   });
 }
 
-document.querySelectorAll('input.file').forEach((input) => input.addEventListener('change', () => { openFile(input.files[0]); input.value = ''; }));
+document.querySelectorAll('input.file').forEach((input) => input.addEventListener('change', () => { openFile(input.files[0], input.classList.contains('add')); input.value = ''; }));
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(VIEWS[b.dataset.view])));
 $('boxToggle').addEventListener('click', (e) => {
   const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
@@ -817,6 +932,9 @@ $('ohToggle').addEventListener('click', (e) => {
 });
 $('share').addEventListener('click', shareImage);
 $('checkBtn').addEventListener('click', runCheck);
+$('fname').addEventListener('click', openParts);
+$('fname').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openParts(); } });
+$('partsclose').addEventListener('click', () => { $('parts').hidden = true; });
 $('checkclose').addEventListener('click', () => { $('check').hidden = true; });
 $('bed').value = String(bedSize());
 $('bed').addEventListener('change', () => {
@@ -835,7 +953,7 @@ $('infill').addEventListener('change', renderWeight);
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => { e.preventDefault(); openFile(e.dataTransfer.files[0]); });
 
-window.__viewer = { openFile, openPending, checkMarks: () => checkGroup.children.map((c) => c.type + ':' + c.geometry.attributes.position.count).join(','), overhangTris: () => (ohGroup.children[0] ? ohGroup.children[0].geometry.attributes.position.count / 3 : 0), tree: () => { const out = []; const walk = (o, d) => { out.push('  '.repeat(d) + o.type + ' name=' + JSON.stringify(o.name) + ' ud=' + JSON.stringify(o.userData) + (o.isMesh ? ' tris=' + (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 + ' groups=' + o.geometry.groups.length : '')); o.children.forEach((c) => walk(c, d + 1)); }; if (model) walk(model, 0); return out.join('\n'); }, colors: () => { const out = []; if (model) model.traverse((o) => { if (o.isMesh) [].concat(o.material).forEach((m) => out.push('#' + m.color.getHexString() + (m.vertexColors ? '+vc' : ''))); }); return out.join(' '); }, project: (x, y, z) => { const r = renderer.domElement.getBoundingClientRect(); const p = toScreen(new THREE.Vector3(x, y, z), r); return [p.x + r.left, p.y + r.top]; } };
+window.__viewer = { openFile, openPending, partBoxes: () => parts().map((p) => { const b = new THREE.Box3().setFromObject(p, true); return [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map((v) => Math.round(v * 100) / 100); }), partNames: () => parts().map((p) => p.userData.name), partColors: () => parts().map((p) => { let c = ''; p.traverse((o) => { if (!c && o.isMesh) c = '#' + [].concat(o.material)[0].color.getHexString(); }); return c; }), checkMarks: () => checkGroup.children.map((c) => c.type + ':' + c.geometry.attributes.position.count).join(','), overhangTris: () => (ohGroup.children[0] ? ohGroup.children[0].geometry.attributes.position.count / 3 : 0), tree: () => { const out = []; const walk = (o, d) => { out.push('  '.repeat(d) + o.type + ' name=' + JSON.stringify(o.name) + ' ud=' + JSON.stringify(o.userData) + (o.isMesh ? ' tris=' + (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 + ' groups=' + o.geometry.groups.length : '')); o.children.forEach((c) => walk(c, d + 1)); }; if (model) walk(model, 0); return out.join('\n'); }, colors: () => { const out = []; if (model) model.traverse((o) => { if (o.isMesh) [].concat(o.material).forEach((m) => out.push('#' + m.color.getHexString() + (m.vertexColors ? '+vc' : ''))); }); return out.join(' '); }, project: (x, y, z) => { const r = renderer.domElement.getBoundingClientRect(); const p = toScreen(new THREE.Vector3(x, y, z), r); return [p.x + r.left, p.y + r.top]; } };
 openPending();
 initAccess((acc) => { if (acc.state === 'owned') { status(''); openPending(); } resize(); });
 initTour();

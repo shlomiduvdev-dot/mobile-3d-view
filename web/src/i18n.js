@@ -18,6 +18,7 @@ const S = {
     layReset: 'החזר למקור', xw: 'X רוחב', yd: 'Y עומק', zh: 'Z גובה', mm: 'מ״מ', g: 'גרם',
     wTitle: 'הערכה ל-PLA, שכבה 0.2 מ״מ', wModel: 'המודל', wSupports: 'תמיכות', wTotal: 'סה״כ', wTime: 'זמן הדפסה', minutes: 'דק׳', hours: 'שע׳', infill: 'מילוי',
     vReset: 'איפוס', vTop: 'מעל', vFront: 'חזית', vSide: 'צד', box: 'תיבה', measure: 'מדידה', lay: 'הנח על פאה', lightBg: 'רקע בהיר',
+    addFile: 'הוסף קובץ למשטח', partsTitle: (n) => n + ' קבצים', partsHeading: 'קבצים על המשטח', partRemove: 'הסר מהמשטח', recentAdd: 'הוסף למשטח',
     check: 'בדיקה', checkTitle: 'בדיקת המודל להדפסה', checkRunning: 'בודק את המודל…', checkFailed: 'הבדיקה נכשלה',
     checkOk: 'לא נמצאו בעיות', checkWarn: 'יש נקודות ששווה לבדוק', checkBad: 'נמצאה בעיה שכדאי לתקן לפני ההדפסה',
     checkNote: 'הבדיקה נעשית על הרשת בלבד ואינה מחליפה חיתוך בסלייסר.', bedLabel: 'משטח הדפסה',
@@ -77,7 +78,7 @@ const S = {
     tourHelp: 'מדריך', tourNext: 'הבא', tourBack: 'הקודם', tourSkip: 'דלג', tourDone: 'בוא נתחיל',
     tourOpenWith: 'אפשר גם ללחוץ על קובץ בוואטסאפ, במייל או במנהל הקבצים ולבחור באפליקציה ב״פתח באמצעות״.',
     tour: [
-      ['פותחים מודל', 'לחץ על ״פתח קובץ״ ובחר קובץ STL, ‏3MF או STEP. הקובץ נשאר במכשיר ולא נשלח לשום מקום. כפתור השעון פותח מחדש קבצים אחרונים.'],
+      ['פותחים מודל', 'לחץ על ״פתח קובץ״ ובחר קובץ STL, ‏3MF או STEP. הקובץ נשאר במכשיר ולא נשלח לשום מקום. כפתור השעון פותח מחדש קבצים אחרונים, ו-+ מוסיף קובץ נוסף לאותו משטח.'],
       ['מסתכלים מכל כיוון', 'אצבע אחת מסובבת, צביטה מקרבת ומרחיקה, שתי אצבעות מזיזות. הכפתורים מעל, חזית וצד קופצים למבט ישר, ו״איפוס״ מחזיר למבט ההתחלתי. מודל כהה מוצג אוטומטית על רקע בהיר, ואפשר להחליף עם ״רקע בהיר״.'],
       ['מידות חיצוניות', 'רוחב, עומק וגובה של המודל במילימטרים מוצגים תמיד למטה. הכפתור ״תיבה״ מציג או מסתיר את המסגרת שסביב המודל.'],
       ['מודדים על המודל', 'לחץ על ״מדידה״ ובחר סוג: מרחק ניצב בין שתי פאות, מרחק בין שתי נקודות, קוטר של חור ורדיוס של פילט בהקשה אחת, או זווית בין שתי פאות.'],
@@ -93,6 +94,7 @@ const S = {
     layReset: 'Reset', xw: 'X width', yd: 'Y depth', zh: 'Z height', mm: 'mm', g: 'g',
     wTitle: 'PLA estimate, 0.2 mm layers', wModel: 'Model', wSupports: 'Supports', wTotal: 'Total', wTime: 'Print time', minutes: 'min', hours: 'h', infill: 'Infill',
     vReset: 'Reset', vTop: 'Top', vFront: 'Front', vSide: 'Side', box: 'Box', measure: 'Measure', lay: 'Lay on face', lightBg: 'Light backdrop',
+    addFile: 'Add a file to the bed', partsTitle: (n) => n + ' files', partsHeading: 'Files on the bed', partRemove: 'Remove from the bed', recentAdd: 'Add to the bed',
     check: 'Check', checkTitle: 'Print check', checkRunning: 'Checking the model…', checkFailed: 'The check failed',
     checkOk: 'No problems found', checkWarn: 'A few things worth a look', checkBad: 'Found a problem to fix before printing',
     checkNote: 'The check looks at the mesh only and does not replace slicing.', bedLabel: 'Print bed',
@@ -152,7 +154,7 @@ const S = {
     tourHelp: 'Guide', tourNext: 'Next', tourBack: 'Back', tourSkip: 'Skip', tourDone: "Let's start",
     tourOpenWith: 'You can also tap a file in WhatsApp, email or your file manager and pick this app under "Open with".',
     tour: [
-      ['Open a model', 'Tap "Open file" and choose an STL, 3MF or STEP file. The file stays on your device and is not sent anywhere. The clock button reopens recent files.'],
+      ['Open a model', 'Tap "Open file" and choose an STL, 3MF or STEP file. The file stays on your device and is not sent anywhere. The clock button reopens recent files, and + adds another file to the same bed.'],
       ['Look from any angle', 'One finger rotates, pinch zooms, two fingers pan. Top, Front and Side jump to a straight-on view, and Reset returns to the starting view. A dark model is shown on a light backdrop automatically, and "Light backdrop" switches it.'],
       ['Outer dimensions', 'The width, depth and height of the model in millimetres are always shown at the bottom. Box shows or hides the frame around the model.'],
       ['Measure on the model', 'Tap Measure and pick a type: perpendicular distance between two faces, distance between two points, the diameter of a hole and radius of a fillet in one tap, or the angle between two faces.'],

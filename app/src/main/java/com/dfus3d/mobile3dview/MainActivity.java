@@ -123,7 +123,7 @@ public class MainActivity extends Activity implements Billing.Listener {
     @Override
     protected void onResume() {
         super.onResume();
-        billing.sync("update");
+        if (!BuildConfig.UNLIMITED) billing.sync("update");
     }
 
     @Override
@@ -138,6 +138,7 @@ public class MainActivity extends Activity implements Billing.Listener {
     }
 
     private String accessJson() {
+        if (BuildConfig.UNLIMITED) return "{\"state\":\"owned\",\"daysLeft\":0,\"price\":\"\"}";
         long elapsed = Math.max(0, System.currentTimeMillis() - trialStart);
         int left = (int) Math.max(0, TRIAL_DAYS - elapsed / DAY_MS);
         String state = billing.isOwned() ? "owned" : (left > 0 ? "trial" : "expired");

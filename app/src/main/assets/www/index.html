@@ -12,7 +12,7 @@
   header { display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
   header .name { flex:1; min-width:0; }
   #fname { font-weight:600; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr; text-align:right; }
-  #meta { font-size:12px; color:var(--muted); margin-top:2px; }
+  #meta { font-size:12px; color:var(--muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   button, .btn { font:inherit; color:var(--text); background:#2a3039; border:1px solid var(--line); border-radius:10px; min-height:44px; padding:0 14px; cursor:pointer; }
   button:active { background:#353c47; }
   button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -159,6 +159,19 @@
   .bedrow { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; font-size:14px; color:#cfd6df; }
   .bedrow select { font:inherit; font-size:14px; font-weight:700; color:var(--text); background:#14171c; border:1px solid var(--line); border-radius:8px; padding:0 6px; min-height:36px; }
   .bedrow select option { color:#000; }
+  #addBtn { display:none; font-size:26px; font-weight:400; line-height:1; }
+  .loaded #addBtn { display:inline-flex; }
+  #fname.multi { cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; }
+  #fname.multi::after { content:" ▾"; color:var(--muted); }
+  #partslist { list-style:none; margin:0; padding:0; overflow:auto; }
+  #partslist li { display:flex; align-items:stretch; gap:6px; border-top:1px solid var(--line); padding:6px 0; }
+  #partslist .ropen { flex:1; min-width:0; padding:6px 4px; display:flex; flex-direction:column; gap:2px; }
+  #partslist .ropen b { font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:ltr; text-align:start; }
+  [dir=rtl] #partslist .ropen b { text-align:right; }
+  #partslist .ropen span { font-size:12px; color:var(--muted); direction:ltr; text-align:start; }
+  [dir=rtl] #partslist .ropen span { text-align:right; }
+  #partslist .rdel, #recentlist .radd { flex:0 0 44px; background:transparent; border:0; color:var(--muted); font-size:22px; }
+  #recentlist .radd { color:var(--accent); font-size:26px; }
   .note { font-size:11px; color:var(--muted); margin-top:8px; text-align:center; }
 </style>
 </head>
@@ -168,6 +181,7 @@
   <div class="name"><div id="fname">Mobile 3D View</div><div id="meta">STL · 3MF · STEP</div></div>
   <button id="recentBtn" class="iconbtn" data-i18n-label="recent" aria-label="קבצים אחרונים"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
   <button id="help" aria-label="מדריך">?</button>
+  <label id="addBtn" class="btn iconbtn filebtn" data-i18n-label="addFile" aria-label="הוסף קובץ למשטח">+<input type="file" class="file add" accept=".stl,.3mf,.step,.stp,model/stl,model/3mf,model/step,application/octet-stream"></label>
   <label class="btn primary filebtn"><span data-i18n="open">פתח קובץ</span><input type="file" class="file" accept=".stl,.3mf,.step,.stp,model/stl,model/3mf,model/step,application/octet-stream"></label>
 </header>
 <div id="stage">
@@ -253,6 +267,13 @@
     <button id="shareclose" class="primary" data-i18n="aboutClose">סגור</button>
   </div>
 </div>
+<div id="parts" class="sheet" role="dialog" aria-modal="true" hidden>
+  <div class="tourcard aboutcard">
+    <h2 data-i18n="partsHeading">קבצים על המשטח</h2>
+    <ul id="partslist"></ul>
+    <button id="partsclose" class="primary" data-i18n="aboutClose">סגור</button>
+  </div>
+</div>
 <div id="paywall" role="dialog" aria-modal="true" hidden>
   <div class="tourcard paycard">
     <div id="payicon"><svg width="70" height="120" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="40 66 224 384"><defs>
@@ -295,7 +316,7 @@
   <div class="tourcard aboutcard">
     <h2 id="abouttitle"></h2>
     <div id="aboutmain">
-      <p class="ver" dir="ltr">Mobile 3D View 1.21</p>
+      <p class="ver" dir="ltr">Mobile 3D View 1.22</p>
       <p id="abouttext"></p>
       <h3 id="contacttitle"></h3>
       <p id="contacttext"></p>

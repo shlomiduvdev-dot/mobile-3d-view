@@ -13,8 +13,28 @@ android {
         applicationId 'com.dfus3d.mobile3dview'
         minSdk 24
         targetSdk 36
-        versionCode 22
-        versionName '1.21'
+        versionCode 23
+        versionName '1.22'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    // store: the Google Play edition, with the 14-day trial and the one-time purchase.
+    // personal: the owner's own copy, always unlocked, installed from the APK next to the store edition.
+    flavorDimensions += 'edition'
+    productFlavors {
+        store {
+            dimension 'edition'
+            buildConfigField 'boolean', 'UNLIMITED', 'false'
+        }
+        personal {
+            dimension 'edition'
+            applicationIdSuffix '.personal'
+            versionNameSuffix '-personal'
+            buildConfigField 'boolean', 'UNLIMITED', 'true'
+        }
     }
 
     signingConfigs {
